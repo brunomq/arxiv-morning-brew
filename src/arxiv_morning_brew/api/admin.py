@@ -1,0 +1,125 @@
+from datetime import UTC, datetime, timedelta
+
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse, RedirectResponse
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from arxiv_morning_brew.config import settings
+from arxiv_morning_brew.db.engine import get_db
+from arxiv_morning_brew.db.models import LlmRequestLog
+from arxiv_morning_brew.main import templates
+
+router = APIRouter(prefix="/admin")
+
+
+def verify_admin(username: str, password: str) -> bool:
+    return username == settings.admin_username and password == settings.admin_password
+
+
+async def _window_stats(db: AsyncSession, start: datetime | None = None) -> dict:
+    """Aggregate LLM usage, optionally restricted to rows at/after ``start``."""
+    filters = [LlmRequestLog.created_at >= start] if start else []
+    requests = await db.scalar(
+        select(func.count(LlmRequestLog.id)).where(*filters)
+    ) or 0
+    tokens = await db.scalar(
+        select(func.sum(LlmRequestLog.total_tokens)).where(*filters)
+    ) or 0
+    cost = await db.scalar(
+        select(func.sum(LlmRequestLog.estimated_cost_usd)).where(*filters)
+    ) or 0.0
+    return {"requests": requests, "tokens": tokens, "cost": cost}
+
+
+async def _model_stats(db: AsyncSession) -> list[dict]:
+    result = await db.execute(
+        select(
+            LlmRequestLog.model,
+            func.count(LlmRequestLog.id),
+            func.sum(LlmRequestLog.total_tokens),
+        )
+        .group_by(LlmRequestLog.model)
+        .order_by(func.sum(LlmRequestLog.total_tokens).desc())
+    )
+    return [
+        {"model": model, "requests": requests, "tokens": tokens or 0}
+        for model, requests, tokens in result.all()
+    ]
+
+
+@router.get("/login", response_class=HTMLResponse)
+async def login_page(request: Request):
+    return templates.TemplateResponse(request, "admin/login.html", {"page": "admin"})
+
+
+@router.post("/login")
+async def login(
+    request: Request, response: Response, username: str = Form(...), password: str = Form(...)
+):
+    if verify_admin(username, password):
+        request.session["admin"] = True
+        return RedirectResponse(url="/admin/dashboard", status_code=303)
+    return templates.TemplateResponse(
+        request,
+        "admin/login.html",
+        {"error": "Invalid credentials", "page": "admin"},
+        status_code=401,
+    )
+
+
+@router.get("/logout")
+async def logout(request: Request):
+    request.session.pop("admin", None)
+    return RedirectResponse(url="/admin/login", status_code=303)
+
+
+def require_admin(request: Request):
+    if not request.session.get("admin"):
+        raise HTTPException(status_code=403, detail="Admin required")
+
+
+@router.get("/dashboard", response_class=HTMLResponse)
+async def dashboard(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    _: None = Depends(require_admin),
+):
+    now = datetime.now(UTC)
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    week_start = today_start - timedelta(days=today_start.weekday())
+
+    all_time = await _window_stats(db)
+    today = await _window_stats(db, start=today_start)
+    week = await _window_stats(db, start=week_start)
+
+    total_requests = all_time["requests"]
+    total_tokens = all_time["tokens"]
+    total_cost = all_time["cost"]
+    avg_tokens = (total_tokens / total_requests) if total_requests else 0
+
+    models = await _model_stats(db)
+    for m in models:
+        m["pct"] = (m["tokens"] / total_tokens * 100) if total_tokens else 0.0
+
+    result = await db.execute(
+        select(LlmRequestLog).order_by(LlmRequestLog.created_at.desc()).limit(50)
+    )
+    logs = result.scalars().all()
+
+    return templates.TemplateResponse(
+        request,
+        "admin/dashboard.html",
+        {
+            "total_requests": total_requests,
+            "total_tokens": total_tokens,
+            "total_cost": total_cost,
+            "avg_tokens": avg_tokens,
+            "today": today,
+            "week": week,
+            "models": models,
+            "logs": logs,
+            "page": "admin",
+            "admin_auth": True,
+        },
+    )

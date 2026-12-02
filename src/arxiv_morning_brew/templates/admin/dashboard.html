@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+
+{% block title %}Admin Dashboard — arxiv-morning-brew{% endblock %}
+
+{% block content %}
+<h1>Admin Dashboard</h1>
+
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-value">{{ total_requests }}</div>
+    <div class="stat-label">Total requests</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ "{:,}".format(total_tokens) }}</div>
+    <div class="stat-label">Total tokens</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ "%.0f" | format(avg_tokens) }}</div>
+    <div class="stat-label">Avg tokens / request</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">${{ "%.4f" | format(total_cost) }}</div>
+    <div class="stat-label">Estimated cost</div>
+  </div>
+</div>
+
+<h2 class="section-title">Usage by Period</h2>
+<div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Period</th>
+        <th class="num">Requests</th>
+        <th class="num">Tokens</th>
+        <th class="num">Cost</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Today</td>
+        <td class="num">{{ today.requests }}</td>
+        <td class="num">{{ "{:,}".format(today.tokens) }}</td>
+        <td class="num">${{ "%.4f" | format(today.cost) }}</td>
+      </tr>
+      <tr>
+        <td>This week</td>
+        <td class="num">{{ week.requests }}</td>
+        <td class="num">{{ "{:,}".format(week.tokens) }}</td>
+        <td class="num">${{ "%.4f" | format(week.cost) }}</td>
+      </tr>
+      <tr>
+        <td>All time</td>
+        <td class="num">{{ total_requests }}</td>
+        <td class="num">{{ "{:,}".format(total_tokens) }}</td>
+        <td class="num">${{ "%.4f" | format(total_cost) }}</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 class="section-title">Usage by Model</h2>
+<div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Model</th>
+        <th class="num">Requests</th>
+        <th class="num">Tokens</th>
+        <th class="num">% tokens</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for model in models %}
+      <tr>
+        <td>{{ model.model }}</td>
+        <td class="num">{{ model.requests }}</td>
+        <td class="num">{{ "{:,}".format(model.tokens) }}</td>
+        <td class="num">{{ "%.1f" | format(model.pct) }}%</td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="4" style="text-align: center; color: var(--color-text-faint);">
+          No LLM requests logged yet — trigger a fetch to see usage here.
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<h2 class="section-title">Recent LLM Requests</h2>
+<div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Time</th>
+        <th>Provider</th>
+        <th>Model</th>
+        <th class="num">Tokens</th>
+        <th class="num">Cost</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for log in logs %}
+      <tr>
+        <td>{{ log.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+        <td>{{ log.provider }}</td>
+        <td>{{ log.model }}</td>
+        <td class="num">{{ log.total_tokens }}</td>
+        <td class="num">${{ "%.4f" | format(log.estimated_cost_usd) }}</td>
+      </tr>
+      {% else %}
+      <tr>
+        <td colspan="5" style="text-align: center; color: var(--color-text-faint);">
+          No LLM requests logged yet — trigger a fetch to see usage here.
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

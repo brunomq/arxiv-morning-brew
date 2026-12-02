@@ -1,0 +1,16 @@
+# Docker Compose — arxiv-morning-brew
+# Usage:  cp .env.example .env && docker compose up -d --build
+services:
+  arxiv-morning-brew:
+    build: .
+    container_name: arxiv-morning-brew
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      # Container-internal DB path; the ./data volume keeps it across restarts.
+      - DATABASE_URL=sqlite+aiosqlite:////data/arxiv_morning_brew.db
+    volumes:
+      - ./data:/data
+    restart: unless-stopped

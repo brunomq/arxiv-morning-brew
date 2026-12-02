@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Runtime data
+data/*.db
+data/*.db-journal
+
+# Secrets
+.env
+
+# OS
+Thumbs.db
+.DS_Store

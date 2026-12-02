@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}My Interests — arxiv-morning-brew{% endblock %}
+
+{% block content %}
+<h1>My Interests</h1>
+
+<form id="interests-form" method="post" class="interests-form">
+  <div class="interests-grid">
+    {% for value, label in categories %}
+      <label class="chip-toggle">
+        <input type="checkbox" name="categories" value="{{ value }}"
+          {% if value in selected %}checked{% endif %}>
+        <span class="chip-box">
+          <span class="chip-label">{{ label }}</span><br>
+          <small style="color: var(--color-text-faint);">{{ value }}</small>
+        </span>
+      </label>
+    {% endfor %}
+  </div>
+
+  <div class="interests-actions">
+    <button type="submit" class="btn btn-primary">Save Interests</button>
+    <button type="button" id="select-all" class="helper-link">Select all</button>
+    <button type="button" id="clear-all" class="helper-link">Clear</button>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='/js/app.js') }}"></script>
+{% endblock %}

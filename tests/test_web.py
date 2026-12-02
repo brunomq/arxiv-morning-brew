@@ -1,0 +1,157 @@
+"""Integration tests for the FastAPI web routes.
+
+Uses a temporary-file SQLite DB (never the dev database) and overrides the
+app's DB session, so tests are hermetic and need no network.
+"""
+
+import asyncio
+import os
+import pathlib
+import tempfile
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import StaticPool
+
+# --- Environment MUST be set before the app module is imported -------------
+_tmp_dir = pathlib.Path(tempfile.mkdtemp(prefix="amb_web_test_"))
+os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{(_tmp_dir / 'test.db').as_posix()}"
+os.environ["ADMIN_USERNAME"] = "admin"
+os.environ["ADMIN_PASSWORD"] = "test-password"
+os.environ["ADMIN_SESSION_SECRET"] = "test-secret-value"
+
+# Rebuild the settings singleton so the app picks up the test env.
+from arxiv_morning_brew import config as config_module  # noqa: E402
+
+config_module.settings = config_module.Settings()
+
+import arxiv_morning_brew.db.models  # noqa: E402, F401  (register all tables)
+import arxiv_morning_brew.main as main_module  # noqa: E402
+from arxiv_morning_brew.db.base import Base  # noqa: E402
+from arxiv_morning_brew.db.engine import get_db  # noqa: E402
+
+# --- Test DB engine (temp file, StaticPool for sharing) ---------------------
+_engine = create_async_engine(
+    os.environ["DATABASE_URL"],
+    poolclass=StaticPool,
+    connect_args={"check_same_thread": False},
+)
+_test_session_factory = async_sessionmaker(_engine, expire_on_commit=False)
+
+
+async def _create_tables() -> None:
+    async with _engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+
+async def _noop() -> None:
+    return None
+
+
+async def _override_get_db():
+    async with _test_session_factory() as session:
+        yield session
+
+
+@pytest.fixture(scope="module")
+def client():
+    asyncio.run(_create_tables())
+
+    # Point the app's runtime pieces at the test DB.
+    main_module.AsyncSessionLocal = _test_session_factory
+    main_module.create_tables = _noop  # lifespan's create_tables -> no-op
+    main_module.app.dependency_overrides[get_db] = _override_get_db
+    import arxiv_morning_brew.jobs.digest as digest_module
+
+    digest_module.AsyncSessionLocal = _test_session_factory
+
+    with TestClient(main_module.app) as test_client:
+        yield test_client
+
+    main_module.app.dependency_overrides.clear()
+    asyncio.run(_engine.dispose())
+
+
+def test_health(client):
+    resp = client.get("/health")
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "ok"
+
+
+def test_home_page(client):
+    resp = client.get("/")
+    assert resp.status_code == 200
+    assert "Latest Papers" in resp.text
+
+
+def test_static_css(client):
+    resp = client.get("/static/css/style.css")
+    assert resp.status_code == 200
+    assert "font-family" in resp.text
+
+
+def test_interests_page(client):
+    resp = client.get("/interests")
+    assert resp.status_code == 200
+    assert "My Interests" in resp.text
+
+
+def test_fetch_no_interests(client):
+    # Fresh DB has no interests -> run_digest returns early without network.
+    resp = client.post("/fetch", follow_redirects=False)
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/"
+
+
+def test_admin_login_page(client):
+    resp = client.get("/admin/login")
+    assert resp.status_code == 200
+    assert "Admin Login" in resp.text
+
+
+def test_admin_dashboard_requires_auth(client):
+    resp = client.get("/admin/dashboard")
+    assert resp.status_code == 403
+
+
+def test_admin_login_wrong_credentials(client):
+    resp = client.post(
+        "/admin/login", data={"username": "admin", "password": "wrong"}
+    )
+    assert resp.status_code == 401
+    assert "Invalid credentials" in resp.text
+
+
+def test_admin_login_success_and_dashboard(client):
+    resp = client.post(
+        "/admin/login",
+        data={"username": "admin", "password": "test-password"},
+        follow_redirects=False,
+    )
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/admin/dashboard"
+
+    dashboard = client.get("/admin/dashboard")
+    assert dashboard.status_code == 200
+    assert "Admin Dashboard" in dashboard.text
+    assert "Total requests" in dashboard.text
+
+
+def test_admin_logout(client):
+    client.post(
+        "/admin/login",
+        data={"username": "admin", "password": "test-password"},
+        follow_redirects=False,
+    )
+    resp = client.get("/admin/logout", follow_redirects=False)
+    assert resp.status_code == 303
+    assert client.get("/admin/dashboard").status_code == 403
+
+
+def test_save_interests(client):
+    resp = client.post(
+        "/interests", data={"categories": ["quant-ph", "cs.AI"]}, follow_redirects=False
+    )
+    assert resp.status_code == 303
+    assert resp.headers["location"] == "/"

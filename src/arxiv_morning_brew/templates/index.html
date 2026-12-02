@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+
+{% block title %}Latest Papers — arxiv-morning-brew{% endblock %}
+
+{% block content %}
+<div style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-5);">
+  <h1 style="margin: 0;">Latest Papers</h1>
+  <form id="fetch-form" action="/fetch" method="post">
+    {% if message == "busy" %}
+      <button id="fetch-btn" type="submit" class="btn btn-primary" disabled>
+        <span class="spinner" aria-hidden="true"></span>
+        A digest is already running…
+      </button>
+    {% else %}
+      <button id="fetch-btn" type="submit" class="btn btn-primary">
+        <span aria-hidden="true">⟳</span>
+        Fetch Now
+      </button>
+    {% endif %}
+  </form>
+</div>
+
+<div id="fetch-status" class="banner banner-info fetch-status" role="status" aria-live="polite" hidden>
+  <span class="spinner" aria-hidden="true"></span>
+  <span>Contacting arXiv and summarizing with the local LLM. This may take 30–60 seconds.</span>
+</div>
+
+{% if message == "busy" %}
+  <div class="banner banner-warning" role="alert">
+    A digest is already running — your request was queued. Please wait a moment and refresh.
+  </div>
+{% endif %}
+
+{% if papers %}
+  <div class="paper-list">
+  {% for paper in papers %}
+    <article class="paper">
+      <h2><a href="{{ paper.pdf_url }}" target="_blank" rel="noopener">{{ paper.title }}</a></h2>
+      <p class="paper-authors">{{ paper.authors | map(attribute='name') | join(', ') }}</p>
+      <div class="paper-meta">
+        <span>{{ paper.published_date.strftime('%Y-%m-%d') }}</span>
+        {% for cat in paper.categories %}
+          <span class="chip">{{ cat }}</span>
+        {% endfor %}
+      </div>
+      {% if paper.summary %}
+        <div class="summary">{{ paper.summary.content }}</div>
+      {% else %}
+        <div class="summary summary-empty">Summary pending…</div>
+      {% endif %}
+    </article>
+  {% endfor %}
+  </div>
+{% else %}
+  <div class="empty-state">
+    <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+    </svg>
+    <h2>No papers yet</h2>
+    <p>Add your interest categories, then hit “Fetch Now” to pull fresh arXiv papers and generate summaries with your local LLM.</p>
+    <a class="btn btn-primary" href="/interests">Choose Interests</a>
+  </div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='/js/app.js') }}"></script>
+{% endblock %}
