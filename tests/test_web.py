@@ -155,3 +155,48 @@ def test_save_interests(client):
     )
     assert resp.status_code == 303
     assert resp.headers["location"] == "/"
+
+
+def test_feed_xml(client):
+    from datetime import UTC, datetime
+
+    from arxiv_morning_brew.db.models import Interest, Paper, Summary
+
+    resp = client.get("/feed.xml")
+    assert resp.status_code == 200
+    assert resp.headers["content-type"].startswith("application/rss+xml")
+    assert "<rss" in resp.text and "<channel>" in resp.text
+
+    async def _seed():
+        async with _test_session_factory() as session:
+            session.add(Interest(user_id=1, arxiv_category="cs.AI"))
+            paper = Paper(
+                arxiv_id="2601.00001",
+                title="Test <paper> & friends",
+                authors=[{"name": "Ada L."}],
+                abstract="Abstract here.",
+                pdf_url="https://arxiv.org/pdf/2601.00001",
+                published_date=datetime.now(UTC),
+                categories=["cs.AI"],
+            )
+            session.add(paper)
+            await session.commit()
+            await session.refresh(paper)
+            session.add(
+                Summary(
+                    paper_id=paper.id,
+                    content="One-line summary.",
+                    provider="test",
+                    model="test-model",
+                )
+            )
+            await session.commit()
+
+    asyncio.run(_seed())
+
+    resp = client.get("/feed.xml")
+    assert resp.status_code == 200
+    assert "<item>" in resp.text
+    assert "Test &lt;paper&gt; &amp; friends" in resp.text
+    assert "One-line summary." in resp.text
+    assert "2601.00001" in resp.text

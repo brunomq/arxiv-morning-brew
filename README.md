@@ -1,5 +1,7 @@
 # arxiv-morning-brew ☕📄
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![Last commit](https://img.shields.io/github/last-commit/brunomq/arxiv-morning-brew)](https://github.com/brunomq/arxiv-morning-brew/commits/master) [![CI](https://github.com/brunomq/arxiv-morning-brew/actions/workflows/ci.yml/badge.svg)](https://github.com/brunomq/arxiv-morning-brew/actions/workflows/ci.yml)
+
 A daily arXiv digest with LLM-generated bullet summaries, grouped by your interest
 categories. FastAPI + SQLAlchemy + APScheduler + a provider-agnostic LLM client.
 

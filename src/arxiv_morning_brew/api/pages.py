@@ -1,5 +1,8 @@
+from email.utils import format_datetime
+from xml.sax.saxutils import escape
+
 from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -33,6 +36,38 @@ async def home(request: Request, db: AsyncSession = Depends(get_db)):
     return templates.TemplateResponse(
         request, "index.html", {"papers": papers, "message": message, "page": "home"}
     )
+
+
+@router.get("/feed.xml")
+async def feed(db: AsyncSession = Depends(get_db)):
+    """RSS 2.0 of the same digest shown on the home page (last 3 days)."""
+    interest_result = await db.execute(
+        select(Interest.arxiv_category).where(Interest.user_id == DEFAULT_USER_ID)
+    )
+    selected = [row[0] for row in interest_result.all()]
+    papers = await recent_papers(db, days=3, limit=20, categories=selected)
+    items = []
+    for paper in papers:
+        description = paper.summary.content if paper.summary else paper.abstract
+        authors = ", ".join(a.get("name", "") for a in (paper.authors or []))
+        items.append(
+            f"<item><title>{escape(paper.title)}</title>"
+            f"<link>{escape(paper.pdf_url)}</link>"
+            f'<guid isPermaLink="false">{escape(paper.arxiv_id)}</guid>'
+            + (f"<author>{escape(authors)}</author>" if authors else "")
+            + f"<pubDate>{format_datetime(paper.published_date)}</pubDate>"
+            f"<description>{escape(description)}</description></item>"
+        )
+    body = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<rss version="2.0"><channel>'
+        "<title>arxiv-morning-brew — daily digest</title>"
+        "<link>/</link>"
+        "<description>Newest arXiv papers with LLM summaries.</description>"
+        + "".join(items)
+        + "</channel></rss>"
+    )
+    return Response(content=body, media_type="application/rss+xml")
 
 
 ARXIV_CATEGORIES = [

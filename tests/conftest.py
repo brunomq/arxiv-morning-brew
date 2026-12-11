@@ -1,3 +1,10 @@
+import pathlib
+import sys
+
+# Make sure tests always exercise THIS checkout's src/, even if another
+# copy of the package happens to be installed in the environment.
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "src"))
+
 import pytest_asyncio
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
