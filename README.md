@@ -32,21 +32,7 @@ Scope, limits and trade-offs: [`docs/trade-offs.md`](docs/trade-offs.md).
 
 ## Architecture
 
-```mermaid
-flowchart LR
-    CRON["APScheduler<br/>07:00 UTC"] --> FETCH
-    BTN["Fetch Now button"] --> FETCH
-    FETCH["arxiv client<br/>serialized, rate-limited queue"] -->|"Atom API"| ARX["arXiv.org"]
-    FETCH --> STORE["paper store<br/>dedupe by arxiv_id"]
-    STORE --> DB[("SQLite / aiosqlite")]
-    STORE --> SUM["summary service"]
-    SUM --> LLM["LLM provider<br/>OpenAI-compatible or Ollama"]
-    LLM --> LOG["llm_request_logs<br/>tokens + cost"]
-    LOG --> DB
-    SUM --> DB
-    DB --> WEB["FastAPI · Jinja2<br/>home · interests · admin"]
-    WEB --> USER["Browser"]
-```
+![Scheduled or manual ingestion reads arXiv, calls an LLM and writes papers, summaries and usage to SQLite for FastAPI.](docs/architecture/digest.svg)
 
 Module map: `db/` async SQLAlchemy models (users, interests, papers, summaries,
 llm_request_logs) · `services/` arXiv client, paper store, summarizer ·
