@@ -12,6 +12,8 @@ categories. FastAPI + SQLAlchemy + APScheduler + a provider-agnostic LLM client.
 > details were replaced with placeholders (or removed). No credentials are in this
 > repository; configuration is env-driven (`.env`, see `.env.example`).
 
+Scope, limits and trade-offs: [`docs/trade-offs.md`](docs/trade-offs.md).
+
 ## Features
 
 - 📥 **arXiv integration** — fetches recent papers (3-day window) per interest
@@ -30,15 +32,26 @@ categories. FastAPI + SQLAlchemy + APScheduler + a provider-agnostic LLM client.
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    CRON["APScheduler<br/>07:00 UTC"] --> FETCH
+    BTN["Fetch Now button"] --> FETCH
+    FETCH["arxiv client<br/>serialized, rate-limited queue"] -->|"Atom API"| ARX["arXiv.org"]
+    FETCH --> STORE["paper store<br/>dedupe by arxiv_id"]
+    STORE --> DB[("SQLite / aiosqlite")]
+    STORE --> SUM["summary service"]
+    SUM --> LLM["LLM provider<br/>OpenAI-compatible or Ollama"]
+    LLM --> LOG["llm_request_logs<br/>tokens + cost"]
+    LOG --> DB
+    SUM --> DB
+    DB --> WEB["FastAPI · Jinja2<br/>home · interests · admin"]
+    WEB --> USER["Browser"]
 ```
-FastAPI (Jinja2 pages + REST)
- ├─ db/        SQLAlchemy 2.x async models (users, interests, papers, summaries, llm_request_logs)
- ├─ services/  arxiv client (Atom parse + rate-limited queue), paper storage, summary service
- ├─ providers/ LLM abstraction: OpenAI-compatible (OpenRouter/LM Studio/llama.cpp) + Ollama
- ├─ jobs/      APScheduler integration + daily digest (07:00 UTC)
- └─ api/       pages router (home, interests, /fetch) + admin router (login, dashboard)
-SQLite via aiosqlite (swap DATABASE_URL for PostgreSQL later)
-```
+
+Module map: `db/` async SQLAlchemy models (users, interests, papers, summaries,
+llm_request_logs) · `services/` arXiv client, paper store, summarizer ·
+`providers/` OpenAI-compatible + Ollama abstraction · `jobs/` APScheduler +
+daily digest · `api/` pages + admin routers. Swap `DATABASE_URL` for PostgreSQL later.
 
 ## Quick start — Docker (any OS)
 
@@ -150,10 +163,11 @@ Open `/interests`, pick categories, save — then hit **Fetch Now** (or wait for
 pytest tests/ -q
 ```
 
-18 tests cover: arXiv Atom parsing (incl. malformed/empty feeds), rate-limit
+40 tests cover: arXiv Atom parsing (incl. malformed/empty feeds), rate-limit
 serialization, error isolation, paper deduplication, both LLM providers (incl. HTTP
-error paths), summary caching + request logging, and the digest job
-(busy-guard + isolation).
+error paths), summary caching + request logging, the digest job
+(busy-guard + isolation), and the web routes (home, interests, fetch, admin and
+the RSS feed at `/feed.xml`).
 
 ## Helper scripts
 
