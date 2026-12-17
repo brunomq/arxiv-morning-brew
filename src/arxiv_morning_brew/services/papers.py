@@ -29,13 +29,14 @@ async def store_paper(session: AsyncSession, paper: ArxivPaper) -> Paper:
 
 async def recent_papers(
     session: AsyncSession,
-    days: int = 3,
+    days: int | None = 3,
     limit: int = 50,
     categories: list[str] | None = None,
 ) -> list[Paper]:
     """Return the newest papers within the window, optionally filtered to
     papers whose categories intersect ``categories``.
 
+    - ``days=None``        -> no freshness cutoff (demo mode: seeded papers never expire)
     - ``categories=None``  -> all papers (legacy behavior)
     - ``categories=[]``    -> no papers (no interests selected)
     - ``categories=[...]`` -> only papers matching at least one category
@@ -45,13 +46,11 @@ async def recent_papers(
     if categories == []:
         return []
 
-    cutoff = datetime.now(UTC) - timedelta(days=days)
-    result = await session.execute(
-        select(Paper)
-        .options(selectinload(Paper.summary))
-        .where(Paper.published_date >= cutoff)
-        .order_by(Paper.published_date.desc())
-    )
+    stmt = select(Paper).options(selectinload(Paper.summary))
+    if days is not None:
+        cutoff = datetime.now(UTC) - timedelta(days=days)
+        stmt = stmt.where(Paper.published_date >= cutoff)
+    result = await session.execute(stmt.order_by(Paper.published_date.desc()))
     papers = result.scalars().all()
 
     if categories is not None:

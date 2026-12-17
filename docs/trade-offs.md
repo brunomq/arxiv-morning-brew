@@ -6,7 +6,10 @@ Scope, hard limits and the simplifications I made on purpose.
 
 The app assumes a single user. Interests are global, there is no signup and no
 per-user data isolation, and the home page can be read without logging in. Admin
-access is one username and password plus a signed session cookie.
+access is one username and password plus a signed session cookie; fetching
+papers and changing interests require that session (they return 403 without
+it). Read-only demo mode bypasses the login but rejects writes, and its fixed
+seeded snapshot ignores the 3-day window so the demo never runs empty.
 
 The defaults in `config.py` are `admin` / `changeme` and a placeholder session
 secret. Both must be overridden through env before anyone else can reach the

@@ -66,6 +66,19 @@
 </div>
 <p class="hint">Cost is estimated from token counts and the configured per-million token rates (<code>LLM_INPUT_COST_PER_1M</code> / <code>LLM_OUTPUT_COST_PER_1M</code>); $0.00 means both rates are unset.</p>
 
+<h2 class="section-title">Tokens over the last 7 days</h2>
+<div class="usage-chart" role="img" aria-label="Token usage per day for the last seven days">
+  {% for d in daily %}
+  <div class="chart-col" title="{{ d.date }} — {{ d.requests }} requests, {{ "{:,}".format(d.tokens) }} tokens">
+    <div class="chart-bar-wrap">
+      <div class="chart-bar{% if d.tokens == 0 %} zero{% endif %}" style="height: {{ d.pct }}%"></div>
+    </div>
+    <span class="chart-label">{{ d.label }}</span>
+  </div>
+  {% endfor %}
+</div>
+<p class="hint">Bar height = tokens logged that day (UTC); hover a bar for details.</p>
+
 <h2 class="section-title">Usage by period</h2>
 <div class="table-wrap">
   <table class="table">

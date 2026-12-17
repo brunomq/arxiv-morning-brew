@@ -85,34 +85,56 @@
       safe = safe.replace(/\*\*\*([^*]+)\*\*\*/g, "<strong>$1</strong>");
       safe = safe.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
       safe = safe.replace(/^(\s*)-\s+/gm, "$1• ");
+      safe = safe.replace(
+        /^(\s*)•\s+(Problem|Method|Results|Why it matters|Approach|Findings):/gm,
+        "$1• <strong>$2:</strong>"
+      );
       el.innerHTML = safe;
     });
   }
 
   beautifySummaries();
 
-  /* --- category filter chips (no page reload) -------------------- */
+  /* --- category chips + text search (no page reload) ------------- */
   var filterButtons = document.querySelectorAll(".filter-chip");
   var paperCards = document.querySelectorAll(".paper");
+  var searchInput = document.getElementById("paper-search");
+  var noResults = document.getElementById("no-results");
+  var activeFilter = "all";
+
+  function cardMatches(card, query) {
+    if (query && (card.getAttribute("data-search") || "").indexOf(query) === -1) {
+      return false;
+    }
+    if (activeFilter === "all") return true;
+    var cats = (card.getAttribute("data-categories") || "").split(/\s+/);
+    return cats.indexOf(activeFilter) !== -1;
+  }
+
+  function applyFilters() {
+    var query = ((searchInput && searchInput.value) || "").trim().toLowerCase();
+    var visible = 0;
+    paperCards.forEach(function (card) {
+      var show = cardMatches(card, query);
+      card.hidden = !show;
+      if (show) visible += 1;
+    });
+    if (noResults) noResults.hidden = visible > 0;
+  }
 
   filterButtons.forEach(function (btn) {
     btn.addEventListener("click", function () {
-      var filter = btn.getAttribute("data-filter");
+      activeFilter = btn.getAttribute("data-filter") || "all";
       filterButtons.forEach(function (b) {
         var isActive = b === btn;
         b.classList.toggle("active", isActive);
         b.setAttribute("aria-pressed", isActive ? "true" : "false");
       });
-      paperCards.forEach(function (card) {
-        if (filter === "all") {
-          card.hidden = false;
-          return;
-        }
-        var cats = (card.getAttribute("data-categories") || "").split(/\s+/);
-        card.hidden = cats.indexOf(filter) === -1;
-      });
+      applyFilters();
     });
   });
+
+  if (searchInput) searchInput.addEventListener("input", applyFilters);
 
   /* --- interests page helpers ----------------------------------- */
   var interestsForm = document.getElementById("interests-form");

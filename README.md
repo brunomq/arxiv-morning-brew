@@ -30,9 +30,9 @@ small app that is actually useful every day.
 - **Provider-agnostic LLM layer** — any OpenAI-compatible endpoint (OpenRouter,
   Together, LM Studio, llama.cpp) or Ollama, selected via env vars.
 - **Deduplication + summary caching** — the same paper fetched under multiple
-  categories is summarised once; existing summaries are reused. Measured on the
-  real pipeline: **60% fewer LLM calls than a naive implementation**
-  ([benchmark results](docs/benchmark-results.md)).
+  categories is summarised once; existing summaries are reused. Reduced
+  inference requests by **75% across two simulated digest runs with 50%
+  category overlap** ([benchmark results](docs/benchmark-results.md)).
 - **Fault isolation** — a failing paper is logged and skipped; the rest of the
   digest still completes.
 - **Observable runs** — each digest records fetched/new/summarized/cached/failed
@@ -40,7 +40,7 @@ small app that is actually useful every day.
   token usage and configurable cost estimates.
 - **Read-only demo mode** with seeded sample data — no API key, no network, no
   scheduler: `docker compose --profile demo up`.
-- **Tested and typed** — 46 tests, 86% line coverage, `mypy` strict-ish typing
+- **Tested and typed** — 48 tests, 85% line coverage, `mypy` strict-ish typing
   and `ruff`, all enforced in GitHub Actions along with the image build.
 
 ## Demo mode (try it without an API key)
@@ -50,11 +50,14 @@ docker compose --profile demo up
 # -> http://localhost:8000
 ```
 
-Demo mode serves 16 fictional papers across 5 categories, with pre-generated
-summaries, interests, LLM usage history and a completed digest run. It makes no
-external calls, starts no scheduler, and rejects writes (fetch and interest
-edits are disabled). The usage dashboard is readable at `/admin/dashboard`
-without credentials.
+Demo mode serves **16 real arXiv papers** (December 2026 snapshot across 5
+categories) with pre-generated four-point summaries, interests, LLM usage
+history and a completed digest run. Titles link to the actual papers, so you
+can check any summary against its abstract. The seeded snapshot never expires —
+demo mode ignores the 3-day freshness window. It makes no external calls,
+starts no scheduler, and rejects writes (fetch and interest edits are
+disabled). The usage dashboard is readable at `/admin/dashboard` without
+credentials.
 
 ![Usage dashboard — demo mode](docs/screenshot-usage.jpg)
 
@@ -76,8 +79,11 @@ still the defaults — generate a secret with
 `.env`. Podman works the same way; `scripts/run-podman.sh` loads `.env`, builds
 and runs the container for you.
 
-Open `/interests`, pick categories, save — then hit **Refresh** on the digest
-page (or wait for the 07:00 UTC scheduled run).
+Sign in at `/admin/login` with the `ADMIN_USERNAME` / `ADMIN_PASSWORD` you set,
+open `/interests`, pick categories and save — then hit **Refresh** on the digest
+page (or wait for the 07:00 UTC scheduled run). Fetching and interest changes
+require that admin session; without it the writes return 403 and the UI points
+to the login page.
 
 ### Option B — local development
 
@@ -127,11 +133,11 @@ RSS feed and admin routers.
 
 ```sh
 pip install -e ".[dev]"
-pytest -q                                          # 46 tests
-pytest --cov=arxiv_morning_brew --cov-report=term  # ~86% line coverage
+pytest -q                                          # 48 tests
+pytest --cov=arxiv_morning_brew --cov-report=term  # ~85% line coverage
 ruff check src tests
 mypy
-python scripts/benchmark.py                        # caching benchmark
+python scripts/benchmark.py                        # caching benchmark (75% fewer calls over 2 runs)
 ```
 
 Tests are hermetic (temporary/in-memory SQLite, mocked arXiv/LLM HTTP,

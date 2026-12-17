@@ -100,7 +100,26 @@ def test_interests_page(client):
     assert "My interests" in resp.text
 
 
+def _login(client):
+    resp = client.post(
+        "/admin/login",
+        data={"username": "admin", "password": "test-password"},
+        follow_redirects=False,
+    )
+    assert resp.status_code == 303
+
+
+def test_unauthenticated_writes_are_forbidden(client):
+    client.get("/admin/logout", follow_redirects=False)
+    assert client.post("/fetch", follow_redirects=False).status_code == 403
+    interests = client.post("/interests", data={"categories": ["cs.AI"]}, follow_redirects=False)
+    assert interests.status_code == 403
+    home = client.get("/")
+    assert "Sign in to refresh" in home.text
+
+
 def test_fetch_no_interests(client):
+    _login(client)
     # Fresh DB has no interests -> run_digest returns early without network.
     resp = client.post("/fetch", follow_redirects=False)
     assert resp.status_code == 303
@@ -114,6 +133,7 @@ def test_admin_login_page(client):
 
 
 def test_admin_dashboard_requires_auth(client):
+    client.get("/admin/logout", follow_redirects=False)
     resp = client.get("/admin/dashboard")
     assert resp.status_code == 403
 
@@ -122,6 +142,44 @@ def test_admin_login_wrong_credentials(client):
     resp = client.post("/admin/login", data={"username": "admin", "password": "wrong"})
     assert resp.status_code == 401
     assert "Invalid credentials" in resp.text
+
+
+def test_demo_mode_keeps_old_papers_visible(client, monkeypatch):
+    """Demo data is a fixed snapshot: the 3-day window must not empty it."""
+    from datetime import UTC, datetime, timedelta
+
+    from arxiv_morning_brew.config import settings
+    from arxiv_morning_brew.db.models import Interest, Paper
+
+    async def _seed_old():
+        async with _test_session_factory() as session:
+            session.add(Interest(user_id=1, arxiv_category="cs.AI"))
+            session.add(
+                Paper(
+                    arxiv_id="2612.99999",
+                    title="An old demo snapshot paper",
+                    authors=[{"name": "A. Author"}],
+                    abstract="Old abstract.",
+                    pdf_url="https://arxiv.org/pdf/2612.99999",
+                    published_date=datetime.now(UTC) - timedelta(days=10),
+                    categories=["cs.AI"],
+                )
+            )
+            await session.commit()
+
+    asyncio.run(_seed_old())
+
+    # Normal mode: the same 10-day-old paper is outside the 3-day window.
+    normal = client.get("/")
+    assert "An old demo snapshot paper" not in normal.text
+
+    monkeypatch.setattr(settings, "demo_mode", True)
+    demo_home = client.get("/")
+    assert demo_home.status_code == 200
+    assert "An old demo snapshot paper" in demo_home.text
+
+    demo_feed = client.get("/feed.xml")
+    assert "An old demo snapshot paper" in demo_feed.text
 
 
 def test_demo_mode_is_read_only(client, monkeypatch):
@@ -173,6 +231,7 @@ def test_admin_logout(client):
 
 
 def test_save_interests(client):
+    _login(client)
     resp = client.post(
         "/interests", data={"categories": ["quant-ph", "cs.AI"]}, follow_redirects=False
     )

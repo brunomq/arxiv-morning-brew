@@ -5,9 +5,14 @@
 {% block content %}
 <h1>My interests</h1>
 
+{% set readonly = demo_mode or not admin_auth %}
 {% if demo_mode %}
 <div class="banner banner-info" role="status">
   This is a read-only demo. Interest selection is shown for preview and cannot be changed.
+</div>
+{% elif not admin_auth %}
+<div class="banner banner-info" role="status">
+  Interest selection is read-only. <a href="/admin/login">Sign in as admin</a> to edit it.
 </div>
 {% endif %}
 
@@ -16,7 +21,7 @@
     {% for value, label in categories %}
       <label class="chip-toggle">
         <input type="checkbox" name="categories" value="{{ value }}"
-          {% if value in selected %}checked{% endif %} {% if demo_mode %}disabled{% endif %}>
+          {% if value in selected %}checked{% endif %} {% if readonly %}disabled{% endif %}>
         <span class="chip-box">
           <span class="chip-label">{{ label }}</span><br>
           <small>{{ value }}</small>
@@ -26,11 +31,11 @@
   </div>
 
   <div class="interests-actions">
-    {% if not demo_mode %}
+    {% if not readonly %}
     <button type="submit" class="btn btn-primary">Save interests</button>
-    {% endif %}
     <button type="button" id="select-all" class="helper-link">Select all</button>
     <button type="button" id="clear-all" class="helper-link">Clear</button>
+    {% endif %}
   </div>
 </form>
 {% endblock %}

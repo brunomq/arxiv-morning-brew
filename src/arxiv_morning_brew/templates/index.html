@@ -14,6 +14,8 @@
   <div class="hero-actions">
     {% if demo_mode %}
       <span class="demo-pill" title="Sample data, no network calls">Demo data</span>
+    {% elif not admin_auth %}
+      <a class="btn btn-primary" href="/admin/login">Sign in to refresh</a>
     {% else %}
       <form id="fetch-form" action="/fetch" method="post">
         {% if message == "busy" %}
@@ -68,17 +70,22 @@
 
 {% if papers %}
   {% if chips %}
-  <div class="filter-bar" role="group" aria-label="Filter papers by category">
-    <button type="button" class="filter-chip active" data-filter="all" aria-pressed="true">All papers</button>
-    {% for cat in chips %}
-    <button type="button" class="filter-chip" data-filter="{{ cat }}" aria-pressed="false">{{ cat }}</button>
-    {% endfor %}
+  <div class="filter-bar">
+    <div class="filter-chips" role="group" aria-label="Filter papers by category">
+      <button type="button" class="filter-chip active" data-filter="all" aria-pressed="true">All papers</button>
+      {% for cat in chips %}
+      <button type="button" class="filter-chip" data-filter="{{ cat }}" aria-pressed="false">{{ cat }}</button>
+      {% endfor %}
+    </div>
+    <input type="search" id="paper-search" class="search-input" placeholder="Search titles, authors, summaries…" aria-label="Search papers" autocomplete="off">
   </div>
+  <p id="no-results" class="banner banner-info" role="status" hidden>No papers match your filter.</p>
   {% endif %}
 
   <div class="paper-list">
   {% for paper in papers %}
-    <article class="paper" data-categories="{{ paper.categories | join(' ') }}">
+    <article class="paper" data-categories="{{ paper.categories | join(' ') }}"
+             data-search="{{ (paper.title ~ ' ' ~ (paper.authors | map(attribute='name') | join(' ')) ~ ' ' ~ paper.abstract ~ ' ' ~ (paper.summary.content if paper.summary else '')) | lower }}">
       <div class="paper-meta">
         {% for cat in paper.categories %}
           <span class="chip">{{ cat }}</span>

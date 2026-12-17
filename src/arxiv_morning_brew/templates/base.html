@@ -11,6 +11,7 @@
       if (savedTheme) document.documentElement.dataset.theme = savedTheme;
     } catch (e) { /* storage unavailable: fall back to system theme */ }
   </script>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', path='/favicon.svg') }}">
   <link rel="alternate" type="application/rss+xml" title="arXiv Morning Brew digest" href="/feed.xml">
   <link rel="stylesheet" href="{{ url_for('static', path='/css/style.css') }}">
 </head>

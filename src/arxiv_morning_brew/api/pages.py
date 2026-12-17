@@ -2,22 +2,42 @@ import datetime
 from email.utils import format_datetime
 from xml.sax.saxutils import escape
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import RedirectResponse, Response
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from arxiv_morning_brew.config import settings
 from arxiv_morning_brew.db.engine import get_db
-from arxiv_morning_brew.db.models import Interest, Paper, Summary
+from arxiv_morning_brew.db.models import DigestRun, Interest
 from arxiv_morning_brew.main import templates
 from arxiv_morning_brew.services.papers import recent_papers
 
 router = APIRouter()
 
 
+def require_admin_or_demo(request: Request) -> None:
+    """Writes (fetching papers, editing interests) need an admin session.
+
+    Read-only demo mode bypasses the login but its handlers reject writes.
+    """
+    if settings.demo_mode:
+        return
+    if not request.session.get("admin"):
+        raise HTTPException(status_code=403, detail="Admin login required")
+
+
+def _window_days() -> int | None:
+    """Demo data is a fixed snapshot and never expires; normal mode shows 3 days."""
+    return None if settings.demo_mode else 3
+
+
 @router.post("/fetch")
-async def fetch_now(db: AsyncSession = Depends(get_db)) -> Response:
+async def fetch_now(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    _: None = Depends(require_admin_or_demo),
+) -> Response:
     if settings.demo_mode:
         return RedirectResponse(url="/?message=demo-readonly", status_code=303)
     from arxiv_morning_brew.jobs.digest import run_digest
@@ -37,13 +57,23 @@ async def home(request: Request, db: AsyncSession = Depends(get_db)) -> Response
         select(Interest.arxiv_category).where(Interest.user_id == DEFAULT_USER_ID)
     )
     selected = [row[0] for row in interest_result.all()]
-    papers = await recent_papers(db, days=3, limit=20, categories=selected)
-    last_sync = await db.scalar(select(func.max(Paper.fetched_at)))
-    summary_count = await db.scalar(select(func.count(Summary.id)))
+    papers = await recent_papers(db, days=_window_days(), limit=20, categories=selected)
+
+    # "Last synced" is the last *successful* digest run, not the newest paper row:
+    # a run that finds nothing new still counts as a sync.
+    last_run = await db.scalar(
+        select(DigestRun)
+        .where(DigestRun.status == "ok")
+        .order_by(DigestRun.finished_at.desc())
+        .limit(1)
+    )
+    last_sync = last_run.finished_at if last_run is not None else None
+
+    # All three counters describe the papers currently on the page.
     stats = {
         "papers": len(papers),
         "categories": len(selected),
-        "summaries": summary_count or 0,
+        "summaries": sum(1 for p in papers if p.summary is not None),
     }
     chips = sorted({cat for p in papers for cat in (p.categories or [])})
     message = request.query_params.get("message")
@@ -61,6 +91,7 @@ async def home(request: Request, db: AsyncSession = Depends(get_db)) -> Response
             "last_sync": last_sync,
             "greeting": greeting,
             "today_label": now.strftime("%A, %d %B"),
+            "admin_auth": bool(request.session.get("admin")),
         },
     )
 
@@ -72,7 +103,7 @@ async def feed(db: AsyncSession = Depends(get_db)) -> Response:
         select(Interest.arxiv_category).where(Interest.user_id == DEFAULT_USER_ID)
     )
     selected = [row[0] for row in interest_result.all()]
-    papers = await recent_papers(db, days=3, limit=20, categories=selected)
+    papers = await recent_papers(db, days=_window_days(), limit=20, categories=selected)
     items = []
     for paper in papers:
         description = paper.summary.content if paper.summary else paper.abstract
@@ -120,13 +151,21 @@ async def interests_page(request: Request, db: AsyncSession = Depends(get_db)) -
     return templates.TemplateResponse(
         request,
         "interests.html",
-        {"categories": ARXIV_CATEGORIES, "selected": selected, "page": "interests"},
+        {
+            "categories": ARXIV_CATEGORIES,
+            "selected": selected,
+            "page": "interests",
+            "admin_auth": bool(request.session.get("admin")),
+        },
     )
 
 
 @router.post("/interests")
 async def save_interests(
-    categories: list[str] = Form(default_factory=list), db: AsyncSession = Depends(get_db)
+    request: Request,
+    categories: list[str] = Form(default_factory=list),
+    db: AsyncSession = Depends(get_db),
+    _: None = Depends(require_admin_or_demo),
 ) -> Response:
     if settings.demo_mode:
         return RedirectResponse(url="/interests", status_code=303)

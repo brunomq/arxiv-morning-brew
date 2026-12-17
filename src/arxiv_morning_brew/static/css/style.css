@@ -294,8 +294,30 @@ img, svg { max-width: 100%; height: auto; }
 .filter-bar {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
   margin: var(--space-5) 0 var(--space-4);
+}
+
+.filter-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+.search-input {
+  flex: 1 1 220px;
+  min-width: 180px;
+  margin-left: auto;
+  padding: 0.42rem 0.8rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.search-input::placeholder { color: var(--color-text-faint); }
+.search-input:focus {
+  border-color: var(--color-primary);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--color-primary-soft);
 }
 
 .filter-chip {
@@ -366,11 +388,21 @@ img, svg { max-width: 100%; height: auto; }
 
 .summary {
   font-size: var(--text-sm);
-  line-height: 1.65;
+  line-height: 1.7;
   white-space: pre-line;
   color: var(--color-text);
+  background: var(--color-surface-muted);
+  border-left: 3px solid var(--color-primary);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  padding: var(--space-3) var(--space-4);
 }
-.summary-empty { color: var(--color-text-faint); font-style: italic; }
+.summary strong { color: var(--color-text); font-weight: 700; }
+.summary-empty {
+  background: none;
+  border-left-color: var(--color-border);
+  color: var(--color-text-faint);
+  font-style: italic;
+}
 
 .abstract { margin-top: var(--space-3); font-size: var(--text-sm); color: var(--color-text-muted); }
 .abstract summary {
@@ -393,6 +425,40 @@ img, svg { max-width: 100%; height: auto; }
   border-top: 1px solid var(--color-border);
   font-size: var(--text-sm);
 }
+
+/* ---------- usage chart ---------- */
+.usage-chart {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+.chart-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+.chart-bar-wrap {
+  height: 110px;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.chart-bar {
+  width: 60%;
+  max-width: 44px;
+  min-height: 3px;
+  border-radius: 6px 6px 0 0;
+  background: var(--color-primary);
+}
+.chart-bar.zero { background: var(--color-border-strong); }
+.chart-label { font-size: var(--text-xs); color: var(--color-text-muted); }
 
 /* ---------- empty state ---------- */
 .empty-state {

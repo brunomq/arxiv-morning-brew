@@ -34,8 +34,8 @@ Papers are keyed by `arxiv_id`; the same paper fetched under two categories is
 processed once per run, and an existing `Summary` row means the LLM is not
 called again. `scripts/benchmark.py` exercises the real pipeline against an
 in-memory database with a counting fake provider: with 50% category overlap it
-avoids 50% of LLM calls on a cold run and 100% on a warm run (see
-[benchmark-results.md](benchmark-results.md)).
+avoids 50% of LLM calls on a cold run and 100% on a warm run — 75% across both
+simulated runs (see [benchmark-results.md](benchmark-results.md)).
 
 ## Fault isolation
 
@@ -60,19 +60,22 @@ and gives $0.00 on a hosted endpoint until you set your provider's rates.
 
 ## Demo mode
 
-`DEMO_MODE=1` swaps the app into a read-only showcase: startup seeds 16
-fictional papers with pregenerated summaries, interests, usage logs and a
-digest run, the scheduler stays off, `POST /fetch` and `POST /interests` are
-rejected, and the usage dashboard is readable without logging in. Nothing in
-demo mode makes an external call or writes outside its own database. It exists
-so a reviewer can `docker compose --profile demo up` and see a populated product
-in seconds.
+`DEMO_MODE=1` swaps the app into a read-only showcase: startup seeds 16 real
+arXiv papers (December 2026 snapshot) with pre-generated four-point summaries,
+interests, usage logs and a digest run. The seed is a fixed snapshot, so demo
+mode ignores the 3-day freshness window and the papers never expire. The
+scheduler stays off, `POST /fetch` and `POST /interests` are rejected, and the
+usage dashboard is readable without logging in. Nothing in demo mode makes an
+external call or writes outside its own database. It exists so a reviewer can
+`docker compose --profile demo up` and see a populated product in seconds.
 
 ## Security defaults
 
 - The app refuses to start with the default `ADMIN_PASSWORD` / `ADMIN_SESSION_SECRET`
   unless `DEMO_MODE=1`; the error message says how to generate values.
 - Admin credentials are compared in constant time (`secrets.compare_digest`).
+- Fetching and interest edits require the admin session (403 without it); demo
+  mode is the only unauthenticated path and it rejects writes.
 - Session cookie: `SameSite=Lax`, plus `Secure` when `COOKIE_HTTPS_ONLY=true`.
 - `/health` returns liveness and database connectivity only — no config values.
 
@@ -81,6 +84,6 @@ in seconds.
 - Tests are hermetic: temporary SQLite files or in-memory engines, mocked arXiv
   and LLM HTTP calls, `TestClient` for the routes (including demo-mode guards
   and the RSS feed).
-- `pytest --cov` enforces an 80% floor in CI; current line coverage is 86%.
+- `pytest --cov` enforces an 80% floor in CI; current line coverage is 85% (48 tests).
 - CI also runs `ruff check`, `mypy` (strict-ish: typed defs required, no implicit
   optional) and a Docker image build.

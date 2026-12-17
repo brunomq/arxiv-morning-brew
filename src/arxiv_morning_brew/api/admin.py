@@ -1,5 +1,6 @@
 import secrets
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -49,6 +50,36 @@ async def _model_stats(db: AsyncSession) -> list[dict]:
         {"model": model, "requests": requests, "tokens": tokens or 0}
         for model, requests, tokens in result.all()
     ]
+
+
+async def _daily_usage(db: AsyncSession, today_start: datetime) -> list[dict[str, Any]]:
+    """Token totals per day for the last 7 days (oldest first), zero-filled."""
+    start = today_start - timedelta(days=6)
+    day_expr = func.date(LlmRequestLog.created_at)
+    result = await db.execute(
+        select(day_expr, func.count(LlmRequestLog.id), func.sum(LlmRequestLog.total_tokens))
+        .where(LlmRequestLog.created_at >= start)
+        .group_by(day_expr)
+    )
+    by_day: dict[str, tuple[int, int]] = {}
+    for day, requests, tokens in result.all():
+        by_day[str(day)[:10]] = (int(requests or 0), int(tokens or 0))
+    days: list[dict[str, Any]] = []
+    for offset in range(6, -1, -1):
+        d = (today_start - timedelta(days=offset)).date()
+        requests, tokens = by_day.get(d.isoformat(), (0, 0))
+        days.append(
+            {
+                "label": d.strftime("%a"),
+                "date": d.isoformat(),
+                "requests": requests,
+                "tokens": tokens,
+            }
+        )
+    max_tokens = max((day["tokens"] for day in days), default=0) or 1
+    for day in days:
+        day["pct"] = round(day["tokens"] / max_tokens * 100, 1)
+    return days
 
 
 @router.get("/login", response_class=HTMLResponse)
@@ -116,6 +147,7 @@ async def dashboard(
     )
     logs = result.scalars().all()
 
+    daily = await _daily_usage(db, today_start)
     last_run = await db.scalar(select(DigestRun).order_by(DigestRun.started_at.desc()).limit(1))
     runs_total = (await db.scalar(select(func.count(DigestRun.id)))) or 0
     papers_total = (await db.scalar(select(func.count(Paper.id)))) or 0
@@ -132,6 +164,7 @@ async def dashboard(
             "today": today,
             "week": week,
             "models": models,
+            "daily": daily,
             "logs": logs,
             "last_run": last_run,
             "runs_total": runs_total,
