@@ -3,7 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{% block title %}arxiv-morning-brew{% endblock %}</title>
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}arXiv Morning Brew{% endblock %}</title>
+  <script>
+    try {
+      var savedTheme = localStorage.getItem("amb-theme");
+      if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+    } catch (e) { /* storage unavailable: fall back to system theme */ }
+  </script>
+  <link rel="alternate" type="application/rss+xml" title="arXiv Morning Brew digest" href="/feed.xml">
   <link rel="stylesheet" href="{{ url_for('static', path='/css/style.css') }}">
 </head>
 <body>
@@ -11,17 +19,21 @@
     <div class="app-header-inner">
       <a class="brand" href="/">
         <span class="brand-mark" aria-hidden="true">☕</span>
-        arxiv-morning-brew
+        arXiv Morning Brew
       </a>
       <nav class="nav" aria-label="Main">
-        <a href="/" {% if page == 'home' %}class="active" aria-current="page"{% endif %}>Home</a>
+        <a href="/" {% if page == 'home' %}class="active" aria-current="page"{% endif %}>Digest</a>
         <a href="/interests" {% if page == 'interests' %}class="active" aria-current="page"{% endif %}>Interests</a>
-        {% if admin_auth %}
-          <a href="/admin/dashboard" {% if page == 'admin' %}class="active" aria-current="page"{% endif %}>Dashboard</a>
+        {% if demo_mode %}
+          <a href="/admin/dashboard" {% if page == 'admin' %}class="active" aria-current="page"{% endif %}>Usage</a>
+        {% elif admin_auth %}
+          <a href="/admin/dashboard">Usage</a>
           <a href="/admin/logout">Logout</a>
         {% else %}
-          <a href="/admin/login" {% if page == 'admin' %}class="active" aria-current="page"{% endif %}>Admin</a>
+          <a href="/admin/login" {% if page == 'admin' %}class="active" aria-current="page"{% endif %}>Usage</a>
         {% endif %}
+        <a href="/feed.xml" title="Subscribe via RSS">RSS</a>
+        <button type="button" class="theme-toggle" id="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">◐</button>
       </nav>
     </div>
   </header>
@@ -31,7 +43,7 @@
   </main>
 
   <footer class="app-footer">
-    arxiv-morning-brew · daily arXiv digest · summaries by your local LLM
+    arXiv Morning Brew · daily arXiv digest · summaries from your configured LLM provider
   </footer>
 
   {% block scripts %}{% endblock %}

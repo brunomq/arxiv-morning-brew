@@ -7,7 +7,7 @@
 <g>
 <rect x="24" y="66" width="352" height="70" rx="12" fill="#162d49" stroke="#94bfff"/>
 <text x="200.0" y="94" text-anchor="middle" font-size="19" fill="#94bfff" font-weight="700">Digest triggers</text>
-<text x="200.0" y="118" text-anchor="middle" font-size="16" fill="#b9ccdf" font-weight="400">07:00 UTC or Fetch Now</text>
+<text x="200.0" y="118" text-anchor="middle" font-size="16" fill="#b9ccdf" font-weight="400">07:00 UTC or Refresh</text>
 </g>
 <g>
 <rect x="424" y="66" width="352" height="70" rx="12" fill="#292640" stroke="#c2adff"/>

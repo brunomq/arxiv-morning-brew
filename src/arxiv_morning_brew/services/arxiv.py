@@ -57,9 +57,11 @@ def parse_atom(xml_text: str) -> list[ArxivPaper]:
             raise ValueError("Malformed Atom entry: missing <published>")
         published = published_elem.text.strip()
 
-        categories = [
-            c.get("term") for c in entry.findall("a:category", NS) if c.get("term") is not None
-        ]
+        categories: list[str] = []
+        for cat_elem in entry.findall("a:category", NS):
+            term = cat_elem.get("term")
+            if term:
+                categories.append(term)
         papers.append(
             ArxivPaper(
                 arxiv_id=arxiv_id,
@@ -77,7 +79,7 @@ def parse_atom(xml_text: str) -> list[ArxivPaper]:
 async def search_category(
     client: httpx.AsyncClient, category: str, max_results: int = 50
 ) -> list[ArxivPaper]:
-    params = {
+    params: dict[str, str | int] = {
         "search_query": f"cat:{category}",
         "sortBy": "submittedDate",
         "sortOrder": "descending",
@@ -142,8 +144,7 @@ async def fetch_categories(
                 timeout=60.0,
                 headers={
                     "User-Agent": (
-                        "arxiv-morning-brew/0.1 "
-                        "(https://github.com/brunomq/arxiv-morning-brew)"
+                        "arxiv-morning-brew/0.1 (https://github.com/brunomq/arxiv-morning-brew)"
                     )
                 },
             ) as client:

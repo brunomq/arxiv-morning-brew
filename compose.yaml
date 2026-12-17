@@ -1,7 +1,11 @@
-# Docker Compose — arxiv-morning-brew
-# Usage:  cp .env.example .env && docker compose up -d --build
+# Docker Compose — arXiv Morning Brew
+#
+# Full app:   cp .env.example .env && docker compose --profile app up -d --build
+# Demo mode:  docker compose --profile demo up
+#             (read-only sample data, no .env, no API key, no external calls)
 services:
   arxiv-morning-brew:
+    profiles: ["app"]
     build: .
     container_name: arxiv-morning-brew
     ports:
@@ -14,3 +18,18 @@ services:
     volumes:
       - ./data:/data
     restart: unless-stopped
+
+  arxiv-morning-brew-demo:
+    profiles: ["demo"]
+    build: .
+    container_name: arxiv-morning-brew-demo
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=sqlite+aiosqlite:////tmp/demo.db
+      - DEMO_MODE=1
+      # fixed throwaway secret so the demo starts without a .env file
+      - ADMIN_SESSION_SECRET=demo-mode-session-secret-not-for-production
+      # illustrative rates so the usage dashboard shows non-zero costs
+      - LLM_INPUT_COST_PER_1M=3
+      - LLM_OUTPUT_COST_PER_1M=15

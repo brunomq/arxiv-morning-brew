@@ -2,7 +2,7 @@ import pytest
 
 from arxiv_morning_brew.config import settings
 from arxiv_morning_brew.providers.base import LLMResponse
-from arxiv_morning_brew.services.summaries import summarize_paper
+from arxiv_morning_brew.services.summaries import estimate_cost_usd, summarize_paper
 
 
 class FakeProvider:
@@ -53,8 +53,20 @@ async def test_summarize_paper_creates_summary_and_log(db_session):
 
     # And the request log row was created
     log_count = await db_session.scalar(
-        __import__("sqlalchemy").select(
-            __import__("sqlalchemy").func.count(LlmRequestLog.id)
-        )
+        __import__("sqlalchemy").select(__import__("sqlalchemy").func.count(LlmRequestLog.id))
     )
     assert log_count == 1
+
+
+def test_estimate_cost_uses_configured_rates(monkeypatch):
+    monkeypatch.setattr(settings, "llm_input_cost_per_1m", 3.0)
+    monkeypatch.setattr(settings, "llm_output_cost_per_1m", 15.0)
+    # 1M prompt tokens at $3 + 1M completion tokens at $15 = $18
+    assert estimate_cost_usd(1_000_000, 1_000_000) == 18.0
+    assert estimate_cost_usd(1_000, 200) == pytest.approx(0.006)
+
+
+def test_estimate_cost_is_zero_when_rates_unset(monkeypatch):
+    monkeypatch.setattr(settings, "llm_input_cost_per_1m", 0.0)
+    monkeypatch.setattr(settings, "llm_output_cost_per_1m", 0.0)
+    assert estimate_cost_usd(1000, 500) == 0.0

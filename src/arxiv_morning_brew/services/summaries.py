@@ -7,6 +7,15 @@ from arxiv_morning_brew.providers.ollama import OllamaProvider
 from arxiv_morning_brew.providers.openai_compatible import OpenAICompatibleProvider
 
 
+def estimate_cost_usd(prompt_tokens: int, completion_tokens: int) -> float:
+    """Estimated spend for one request from the configured per-1M-token rates."""
+    return round(
+        prompt_tokens / 1_000_000 * settings.llm_input_cost_per_1m
+        + completion_tokens / 1_000_000 * settings.llm_output_cost_per_1m,
+        6,
+    )
+
+
 def get_provider() -> LLMProvider:
     if settings.llm_provider == "ollama":
         return OllamaProvider(
@@ -25,18 +34,15 @@ async def summarize_paper(
     paper: Paper,
     provider: LLMProvider | None = None,
 ) -> Summary:
-    if await paper.awaitable_attrs.summary:
-        return paper.summary
+    cached: Summary | None = await paper.awaitable_attrs.summary
+    if cached is not None:
+        return cached
 
     provider = provider or get_provider()
     response = await provider.summarize(paper.abstract)
 
     provider_name = settings.llm_provider
-    endpoint = (
-        "/api/generate"
-        if isinstance(provider, OllamaProvider)
-        else "/chat/completions"
-    )
+    endpoint = "/api/generate" if isinstance(provider, OllamaProvider) else "/chat/completions"
     summary = Summary(
         paper_id=paper.id,
         content=response.content,
@@ -55,7 +61,7 @@ async def summarize_paper(
         prompt_tokens=response.prompt_tokens,
         completion_tokens=response.completion_tokens,
         total_tokens=response.total_tokens,
-        estimated_cost_usd=0.0,
+        estimated_cost_usd=estimate_cost_usd(response.prompt_tokens, response.completion_tokens),
     )
     session.add(log)
 

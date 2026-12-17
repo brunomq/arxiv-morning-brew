@@ -1,26 +1,34 @@
 {% extends "base.html" %}
 
-{% block title %}My Interests — arxiv-morning-brew{% endblock %}
+{% block title %}Interests — arXiv Morning Brew{% endblock %}
 
 {% block content %}
-<h1>My Interests</h1>
+<h1>My interests</h1>
+
+{% if demo_mode %}
+<div class="banner banner-info" role="status">
+  This is a read-only demo. Interest selection is shown for preview and cannot be changed.
+</div>
+{% endif %}
 
 <form id="interests-form" method="post" class="interests-form">
   <div class="interests-grid">
     {% for value, label in categories %}
       <label class="chip-toggle">
         <input type="checkbox" name="categories" value="{{ value }}"
-          {% if value in selected %}checked{% endif %}>
+          {% if value in selected %}checked{% endif %} {% if demo_mode %}disabled{% endif %}>
         <span class="chip-box">
           <span class="chip-label">{{ label }}</span><br>
-          <small style="color: var(--color-text-faint);">{{ value }}</small>
+          <small>{{ value }}</small>
         </span>
       </label>
     {% endfor %}
   </div>
 
   <div class="interests-actions">
-    <button type="submit" class="btn btn-primary">Save Interests</button>
+    {% if not demo_mode %}
+    <button type="submit" class="btn btn-primary">Save interests</button>
+    {% endif %}
     <button type="button" id="select-all" class="helper-link">Select all</button>
     <button type="button" id="clear-all" class="helper-link">Clear</button>
   </div>

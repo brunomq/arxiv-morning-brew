@@ -1,3 +1,4 @@
+import secrets
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
@@ -7,27 +8,29 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from arxiv_morning_brew.config import settings
 from arxiv_morning_brew.db.engine import get_db
-from arxiv_morning_brew.db.models import LlmRequestLog
+from arxiv_morning_brew.db.models import DigestRun, LlmRequestLog, Paper, Summary
 from arxiv_morning_brew.main import templates
 
 router = APIRouter(prefix="/admin")
 
 
 def verify_admin(username: str, password: str) -> bool:
-    return username == settings.admin_username and password == settings.admin_password
+    user_ok = secrets.compare_digest(
+        username.encode("utf-8"), settings.admin_username.encode("utf-8")
+    )
+    pass_ok = secrets.compare_digest(
+        password.encode("utf-8"), settings.admin_password.encode("utf-8")
+    )
+    return user_ok and pass_ok
 
 
 async def _window_stats(db: AsyncSession, start: datetime | None = None) -> dict:
     """Aggregate LLM usage, optionally restricted to rows at/after ``start``."""
     filters = [LlmRequestLog.created_at >= start] if start else []
-    requests = await db.scalar(
-        select(func.count(LlmRequestLog.id)).where(*filters)
-    ) or 0
-    tokens = await db.scalar(
-        select(func.sum(LlmRequestLog.total_tokens)).where(*filters)
-    ) or 0
-    cost = await db.scalar(
-        select(func.sum(LlmRequestLog.estimated_cost_usd)).where(*filters)
+    requests = (await db.scalar(select(func.count(LlmRequestLog.id)).where(*filters))) or 0
+    tokens = (await db.scalar(select(func.sum(LlmRequestLog.total_tokens)).where(*filters))) or 0
+    cost = (
+        await db.scalar(select(func.sum(LlmRequestLog.estimated_cost_usd)).where(*filters))
     ) or 0.0
     return {"requests": requests, "tokens": tokens, "cost": cost}
 
@@ -49,14 +52,16 @@ async def _model_stats(db: AsyncSession) -> list[dict]:
 
 
 @router.get("/login", response_class=HTMLResponse)
-async def login_page(request: Request):
+async def login_page(request: Request) -> Response:
+    if settings.demo_mode:
+        return RedirectResponse(url="/admin/dashboard", status_code=303)
     return templates.TemplateResponse(request, "admin/login.html", {"page": "admin"})
 
 
 @router.post("/login")
 async def login(
     request: Request, response: Response, username: str = Form(...), password: str = Form(...)
-):
+) -> Response:
     if verify_admin(username, password):
         request.session["admin"] = True
         return RedirectResponse(url="/admin/dashboard", status_code=303)
@@ -69,12 +74,16 @@ async def login(
 
 
 @router.get("/logout")
-async def logout(request: Request):
+async def logout(request: Request) -> Response:
     request.session.pop("admin", None)
     return RedirectResponse(url="/admin/login", status_code=303)
 
 
-def require_admin(request: Request):
+def require_admin(request: Request) -> None:
+    # Demo mode is intentionally read-only and open so visitors can see the
+    # usage dashboard without credentials.
+    if settings.demo_mode:
+        return
     if not request.session.get("admin"):
         raise HTTPException(status_code=403, detail="Admin required")
 
@@ -84,7 +93,7 @@ async def dashboard(
     request: Request,
     db: AsyncSession = Depends(get_db),
     _: None = Depends(require_admin),
-):
+) -> Response:
     now = datetime.now(UTC)
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     week_start = today_start - timedelta(days=today_start.weekday())
@@ -107,6 +116,11 @@ async def dashboard(
     )
     logs = result.scalars().all()
 
+    last_run = await db.scalar(select(DigestRun).order_by(DigestRun.started_at.desc()).limit(1))
+    runs_total = (await db.scalar(select(func.count(DigestRun.id)))) or 0
+    papers_total = (await db.scalar(select(func.count(Paper.id)))) or 0
+    summaries_total = (await db.scalar(select(func.count(Summary.id)))) or 0
+
     return templates.TemplateResponse(
         request,
         "admin/dashboard.html",
@@ -119,6 +133,10 @@ async def dashboard(
             "week": week,
             "models": models,
             "logs": logs,
+            "last_run": last_run,
+            "runs_total": runs_total,
+            "papers_total": papers_total,
+            "summaries_total": summaries_total,
             "page": "admin",
             "admin_auth": True,
         },

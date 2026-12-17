@@ -1,4 +1,4 @@
-# CI: lint + tests + image build on every push/PR to master.
+# CI: lint, type-check, tests with coverage, image build on push/PR to master.
 name: ci
 
 on:
@@ -19,8 +19,17 @@ jobs:
         run: pip install -e ".[dev]"
       - name: Ruff check
         run: ruff check src tests
-      - name: Pytest
-        run: python -m pytest tests/ -q
+      - name: Mypy
+        run: mypy
+      - name: Pytest with coverage
+        run: python -m pytest tests/ -q --cov=arxiv_morning_brew --cov-report=term --cov-report=xml --cov-fail-under=80
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-xml
+          path: coverage.xml
+          if-no-files-found: ignore
 
   image:
     runs-on: ubuntu-latest

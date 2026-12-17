@@ -32,7 +32,7 @@ async def recent_papers(
     days: int = 3,
     limit: int = 50,
     categories: list[str] | None = None,
-):
+) -> list[Paper]:
     """Return the newest papers within the window, optionally filtered to
     papers whose categories intersect ``categories``.
 
@@ -58,4 +58,4 @@ async def recent_papers(
         wanted = set(categories)
         papers = [p for p in papers if set(p.categories or []) & wanted]
 
-    return papers[:limit]
+    return list(papers[:limit])

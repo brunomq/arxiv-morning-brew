@@ -1,10 +1,51 @@
 {% extends "base.html" %}
 
-{% block title %}Admin Dashboard — arxiv-morning-brew{% endblock %}
+{% block title %}Usage — arXiv Morning Brew{% endblock %}
 
 {% block content %}
-<h1>Admin Dashboard</h1>
+<h1>Usage dashboard</h1>
 
+<h2 class="section-title">Digest pipeline</h2>
+{% if last_run %}
+<div class="table-wrap">
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Last run</th>
+        <th>Status</th>
+        <th class="num">Fetched</th>
+        <th class="num">New</th>
+        <th class="num">Summarized</th>
+        <th class="num">Cached</th>
+        <th class="num">Failed</th>
+        <th class="num">Avg summary time</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>{{ (last_run.finished_at or last_run.started_at).strftime('%Y-%m-%d %H:%M UTC') }}</td>
+        <td>{{ last_run.status }}</td>
+        <td class="num">{{ last_run.papers_fetched }}</td>
+        <td class="num">{{ last_run.papers_new }}</td>
+        <td class="num">{{ last_run.summaries_generated }}</td>
+        <td class="num">{{ last_run.summaries_cached }}</td>
+        <td class="num">{{ last_run.failures }}</td>
+        <td class="num">
+          {% if last_run.summaries_generated %}{{ "%.1f" | format(last_run.llm_ms_total / last_run.summaries_generated / 1000) }}s{% else %}—{% endif %}
+        </td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+<p class="hint">{{ papers_total }} papers stored · {{ summaries_total }} summaries · {{ runs_total }} digest runs recorded.</p>
+{% else %}
+<div class="empty-state">
+  <h2>No digest runs yet</h2>
+  <p>Trigger a fetch from the digest page and its counters will show up here.</p>
+</div>
+{% endif %}
+
+<h2 class="section-title">LLM usage</h2>
 <div class="stats-grid">
   <div class="stat-card">
     <div class="stat-value">{{ total_requests }}</div>
@@ -23,8 +64,9 @@
     <div class="stat-label">Estimated cost</div>
   </div>
 </div>
+<p class="hint">Cost is estimated from token counts and the configured per-million token rates (<code>LLM_INPUT_COST_PER_1M</code> / <code>LLM_OUTPUT_COST_PER_1M</code>); $0.00 means both rates are unset.</p>
 
-<h2 class="section-title">Usage by Period</h2>
+<h2 class="section-title">Usage by period</h2>
 <div class="table-wrap">
   <table class="table">
     <thead>
@@ -58,7 +100,7 @@
   </table>
 </div>
 
-<h2 class="section-title">Usage by Model</h2>
+<h2 class="section-title">Usage by model</h2>
 <div class="table-wrap">
   <table class="table">
     <thead>
@@ -79,16 +121,14 @@
       </tr>
       {% else %}
       <tr>
-        <td colspan="4" style="text-align: center; color: var(--color-text-faint);">
-          No LLM requests logged yet — trigger a fetch to see usage here.
-        </td>
+        <td colspan="4" class="empty-cell">No LLM requests logged yet — trigger a fetch to see usage here.</td>
       </tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
 
-<h2 class="section-title">Recent LLM Requests</h2>
+<h2 class="section-title">Recent LLM requests</h2>
 <div class="table-wrap">
   <table class="table">
     <thead>
@@ -111,9 +151,7 @@
       </tr>
       {% else %}
       <tr>
-        <td colspan="5" style="text-align: center; color: var(--color-text-faint);">
-          No LLM requests logged yet — trigger a fetch to see usage here.
-        </td>
+        <td colspan="5" class="empty-cell">No LLM requests logged yet — trigger a fetch to see usage here.</td>
       </tr>
       {% endfor %}
     </tbody>

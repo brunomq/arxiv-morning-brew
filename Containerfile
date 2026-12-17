@@ -12,11 +12,14 @@ RUN pip install --no-cache-dir -e "."
 ENV PYTHONPATH=/app/src
 ENV DATABASE_URL=sqlite+aiosqlite:////data/arxiv_morning_brew.db
 ENV ADMIN_USERNAME=admin
-ENV ADMIN_PASSWORD=changeme
 ENV LLM_PROVIDER=lmstudio
-ENV LLM_BASE_URL=http://host.containers.internal:1234/v1
-ENV LLM_MODEL=gemma-4-26b-a4b-it-heretic@q4_k_m
+ENV LLM_BASE_URL=http://localhost:1234/v1
+ENV LLM_MODEL=your-model-id
 ENV LLM_API_KEY=
+
+# ADMIN_PASSWORD and ADMIN_SESSION_SECRET are intentionally left unset:
+# the app refuses to start with default credentials (set them in .env),
+# unless DEMO_MODE=1 is used.
 
 EXPOSE 8000
 

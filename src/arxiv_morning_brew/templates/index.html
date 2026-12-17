@@ -1,53 +1,108 @@
 {% extends "base.html" %}
 
-{% block title %}Latest Papers — arxiv-morning-brew{% endblock %}
+{% block title %}Daily Digest — arXiv Morning Brew{% endblock %}
 
 {% block content %}
-<div style="display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-5);">
-  <h1 style="margin: 0;">Latest Papers</h1>
-  <form id="fetch-form" action="/fetch" method="post">
-    {% if message == "busy" %}
-      <button id="fetch-btn" type="submit" class="btn btn-primary" disabled>
-        <span class="spinner" aria-hidden="true"></span>
-        A digest is already running…
-      </button>
+<section class="hero">
+  <div>
+    <h1 class="greeting">Good {{ greeting }}</h1>
+    <p class="hero-sub">
+      {{ today_label }}
+      {% if last_sync %} · Last synced <time class="relative-time" datetime="{{ last_sync.isoformat() }}">{{ last_sync.strftime("%Y-%m-%d %H:%M") }} UTC</time>{% endif %}
+    </p>
+  </div>
+  <div class="hero-actions">
+    {% if demo_mode %}
+      <span class="demo-pill" title="Sample data, no network calls">Demo data</span>
     {% else %}
-      <button id="fetch-btn" type="submit" class="btn btn-primary">
-        <span aria-hidden="true">⟳</span>
-        Fetch Now
-      </button>
+      <form id="fetch-form" action="/fetch" method="post">
+        {% if message == "busy" %}
+          <button id="fetch-btn" type="submit" class="btn btn-primary" disabled>
+            <span class="spinner" aria-hidden="true"></span>
+            A digest is already running…
+          </button>
+        {% else %}
+          <button id="fetch-btn" type="submit" class="btn btn-primary">
+            <span aria-hidden="true">⟳</span>
+            Refresh
+          </button>
+        {% endif %}
+      </form>
     {% endif %}
-  </form>
-</div>
+  </div>
+</section>
 
 <div id="fetch-status" class="banner banner-info fetch-status" role="status" aria-live="polite" hidden>
   <span class="spinner" aria-hidden="true"></span>
-  <span>Contacting arXiv and summarizing with the local LLM. This may take 30–60 seconds.</span>
+  <span>Contacting arXiv and summarizing with your configured LLM provider. This may take a while.</span>
 </div>
 
 {% if message == "busy" %}
   <div class="banner banner-warning" role="alert">
-    A digest is already running — your request was queued. Please wait a moment and refresh.
+    A digest run is already in progress. Nothing was queued — wait for the current run to finish, then refresh this page.
+  </div>
+{% elif message == "error" %}
+  <div class="banner banner-danger" role="alert">
+    The last digest run failed. Check the server log for details, then try again.
+  </div>
+{% elif message == "demo-readonly" %}
+  <div class="banner banner-info" role="status">
+    This is a read-only demo — fetching new papers and editing interests are disabled.
   </div>
 {% endif %}
 
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-value">{{ stats.papers }}</div>
+    <div class="stat-label">Recent papers</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ stats.categories }}</div>
+    <div class="stat-label">Categories</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-value">{{ stats.summaries }}</div>
+    <div class="stat-label">Summarized</div>
+  </div>
+</div>
+
 {% if papers %}
+  {% if chips %}
+  <div class="filter-bar" role="group" aria-label="Filter papers by category">
+    <button type="button" class="filter-chip active" data-filter="all" aria-pressed="true">All papers</button>
+    {% for cat in chips %}
+    <button type="button" class="filter-chip" data-filter="{{ cat }}" aria-pressed="false">{{ cat }}</button>
+    {% endfor %}
+  </div>
+  {% endif %}
+
   <div class="paper-list">
   {% for paper in papers %}
-    <article class="paper">
-      <h2><a href="{{ paper.pdf_url }}" target="_blank" rel="noopener">{{ paper.title }}</a></h2>
-      <p class="paper-authors">{{ paper.authors | map(attribute='name') | join(', ') }}</p>
+    <article class="paper" data-categories="{{ paper.categories | join(' ') }}">
       <div class="paper-meta">
-        <span>{{ paper.published_date.strftime('%Y-%m-%d') }}</span>
         {% for cat in paper.categories %}
           <span class="chip">{{ cat }}</span>
         {% endfor %}
+        <time class="paper-date relative-time" datetime="{{ paper.published_date.isoformat() }}">{{ paper.published_date.strftime('%Y-%m-%d') }}</time>
       </div>
+      <h2 class="paper-title">
+        <a href="https://arxiv.org/abs/{{ paper.arxiv_id }}" target="_blank" rel="noopener">{{ paper.title }}</a>
+      </h2>
+      <p class="paper-authors">{{ paper.authors | map(attribute='name') | join(', ') }}</p>
       {% if paper.summary %}
+        <div class="summary-label">AI summary</div>
         <div class="summary">{{ paper.summary.content }}</div>
       {% else %}
         <div class="summary summary-empty">Summary pending…</div>
       {% endif %}
+      <details class="abstract">
+        <summary>View abstract</summary>
+        <p>{{ paper.abstract }}</p>
+      </details>
+      <div class="paper-links">
+        <a href="https://arxiv.org/abs/{{ paper.arxiv_id }}" target="_blank" rel="noopener">arXiv ↗</a>
+        <a href="{{ paper.pdf_url }}" target="_blank" rel="noopener">Read PDF ↗</a>
+      </div>
     </article>
   {% endfor %}
   </div>
@@ -58,8 +113,8 @@
       <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
     </svg>
     <h2>No papers yet</h2>
-    <p>Add your interest categories, then hit “Fetch Now” to pull fresh arXiv papers and generate summaries with your local LLM.</p>
-    <a class="btn btn-primary" href="/interests">Choose Interests</a>
+    <p>Add your interest categories, then hit “Refresh” to pull fresh arXiv papers and generate summaries with your configured LLM provider.</p>
+    <a class="btn btn-primary" href="/interests">Choose interests</a>
   </div>
 {% endif %}
 {% endblock %}

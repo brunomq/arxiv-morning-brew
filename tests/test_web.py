@@ -76,13 +76,16 @@ def client():
 def test_health(client):
     resp = client.get("/health")
     assert resp.status_code == 200
-    assert resp.json()["status"] == "ok"
+    body = resp.json()
+    assert body == {"status": "ok", "database": "ok"}
+    assert "database_url" not in body
 
 
 def test_home_page(client):
     resp = client.get("/")
     assert resp.status_code == 200
-    assert "Latest Papers" in resp.text
+    assert "Recent papers" in resp.text
+    assert "Good " in resp.text
 
 
 def test_static_css(client):
@@ -94,7 +97,7 @@ def test_static_css(client):
 def test_interests_page(client):
     resp = client.get("/interests")
     assert resp.status_code == 200
-    assert "My Interests" in resp.text
+    assert "My interests" in resp.text
 
 
 def test_fetch_no_interests(client):
@@ -116,11 +119,31 @@ def test_admin_dashboard_requires_auth(client):
 
 
 def test_admin_login_wrong_credentials(client):
-    resp = client.post(
-        "/admin/login", data={"username": "admin", "password": "wrong"}
-    )
+    resp = client.post("/admin/login", data={"username": "admin", "password": "wrong"})
     assert resp.status_code == 401
     assert "Invalid credentials" in resp.text
+
+
+def test_demo_mode_is_read_only(client, monkeypatch):
+    from arxiv_morning_brew.config import settings
+
+    monkeypatch.setattr(settings, "demo_mode", True)
+
+    home = client.get("/")
+    assert home.status_code == 200
+    assert "Demo data" in home.text
+
+    fetch = client.post("/fetch", follow_redirects=False)
+    assert fetch.status_code == 303
+    assert fetch.headers["location"] == "/?message=demo-readonly"
+
+    save = client.post("/interests", data={"categories": ["cs.AI"]}, follow_redirects=False)
+    assert save.status_code == 303
+    assert save.headers["location"] == "/interests"
+
+    dashboard = client.get("/admin/dashboard")
+    assert dashboard.status_code == 200
+    assert "Usage dashboard" in dashboard.text
 
 
 def test_admin_login_success_and_dashboard(client):
@@ -134,7 +157,7 @@ def test_admin_login_success_and_dashboard(client):
 
     dashboard = client.get("/admin/dashboard")
     assert dashboard.status_code == 200
-    assert "Admin Dashboard" in dashboard.text
+    assert "Usage dashboard" in dashboard.text
     assert "Total requests" in dashboard.text
 
 
